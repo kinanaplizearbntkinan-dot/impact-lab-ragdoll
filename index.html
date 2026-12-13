@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#10151b">
+  <link rel="icon" href="data:,">
+  <title>Impact Lab — Ragdoll Physics</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10151b;
+      color: #eef4f7;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100svh;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 20%, #202b34 0%, #11171d 58%, #0c1116 100%);
+    }
+
+    .game {
+      min-height: 100svh;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 12px;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 3px 2px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .mark {
+      width: 38px; height: 38px; border-radius: 12px;
+      display: grid; place-items: center;
+      color: #152026; background: #73e0c2;
+      font-weight: 900; font-size: 19px;
+      box-shadow: 0 0 24px #73e0c244;
+    }
+    h1 { margin: 0; font-size: 16px; letter-spacing: .12em; text-transform: uppercase; }
+    .subtitle { color: #84939d; font-size: 11px; margin-top: 3px; }
+    .live {
+      border: 1px solid #29363e; border-radius: 99px; padding: 7px 10px;
+      color: #a7b5bd; font-size: 10px; letter-spacing: .11em;
+    }
+    .live::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: #73e0c2; vertical-align: 1px; }
+
+    .stage {
+      position: relative; min-height: 240px; overflow: hidden;
+      border: 1px solid #29353e; border-radius: 22px;
+      background: linear-gradient(180deg, #1a242c 0%, #172027 54%, #202b31 100%);
+      box-shadow: 0 20px 70px #0005, inset 0 1px #ffffff08;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .hint {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      padding: 8px 11px; border: 1px solid #ffffff12; border-radius: 99px;
+      background: #10171bc9; color: #aab9bf; font-size: 11px; white-space: nowrap;
+      pointer-events: none; transition: opacity .4s;
+    }
+    .hint.hidden { opacity: 0; }
+
+    footer { display: grid; gap: 10px; }
+    .stats { display: flex; justify-content: space-between; padding: 0 4px; color: #83929a; font-size: 11px; }
+    .stats strong { color: #d7e1e5; font-weight: 600; }
+    .controls { display: grid; grid-template-columns: 1fr 1.35fr 1fr; gap: 9px; }
+    button {
+      appearance: none; border: 1px solid #34424b; border-radius: 14px;
+      min-height: 52px; padding: 0 10px; color: #dce5e9; background: #202a31;
+      font: inherit; font-size: 11px; font-weight: 750; letter-spacing: .08em;
+      cursor: pointer; touch-action: manipulation;
+      transition: transform .12s, background .12s, border-color .12s;
+    }
+    button:active { transform: scale(.97); }
+    button.primary { color: #10211e; background: #73e0c2; border-color: #73e0c2; }
+    button:hover { border-color: #73e0c2; }
+    .note { color: #72818a; font-size: 10px; line-height: 1.5; text-align: center; }
+
+    @media (min-height: 760px) {
+      .game { padding-top: max(22px, env(safe-area-inset-top)); padding-bottom: max(22px, env(safe-area-inset-bottom)); gap: 16px; }
+      .stage { min-height: 320px; }
+      button { min-height: 58px; }
+    }
+    @media (max-width: 370px) {
+      .game { padding-left: 9px; padding-right: 9px; }
+      .controls { gap: 6px; }
+      button { font-size: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true">⌁</div>
+        <div>
+          <h1>Impact Lab</h1>
+          <div class="subtitle">Ragdoll physics playground</div>
+        </div>
+      </div>
+      <div class="live">SANDBOX</div>
+    </header>
+
+    <section class="stage" aria-label="Interactive ragdoll physics sandbox">
+      <canvas id="scene" aria-label="Drag the ragdoll or tap to launch a soft impact ball"></canvas>
+      <div class="hint" id="hint">DRAG THE DUMMY · TAP TO DROP A BALL</div>
+    </section>
+
+    <footer>
+      <div class="stats">
+        <span>IMPACTS <strong id="impactCount">00</strong></span>
+        <span>PHYSICS <strong>LIVE</strong></span>
+        <span>MODE <strong>ARCADE</strong></span>
+      </div>
+      <div class="controls">
+        <button id="reset" type="button">RESET</button>
+        <button class="primary" id="launch" type="button">DROP TEST</button>
+        <button id="kick" type="button">KICK</button>
+      </div>
+      <div class="note">Soft-body physics with stylized impact particles · Drag any joint to pose or toss the dummy.</div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.querySelector("#scene");
+      const ctx = canvas.getContext("2d");
+      const impactLabel = document.querySelector("#impactCount");
+      const hint = document.querySelector("#hint");
+      const stage = document.querySelector(".stage");
+      const joints = [];
+      const sticks = [];
+      const particles = [];
+      const balls = [];
+      const floorOffset = 38;
+      let width = 0;
+      let height = 0;
+      let scale = 1;
+      let floor = 0;
+      let grabbed = null;
+      let pointer = null;
+      let impacts = 0;
+      let lastTime = 0;
+      let hintTimer = 0;
+
+      const makeJoint = (name, x, y, radius, mass = 1) => {
+        const joint = { name, x, y, oldX: x, oldY: y, radius, mass, pinned: false };
+        joints.push(joint);
+        return joint;
+      };
+
+      const link = (a, b, stiffness = 0.88) => {
+        sticks.push({
+          a, b,
+          length: Math.hypot(b.x - a.x, b.y - a.y),
+          stiffness
+        });
+      };
+
+      function buildBody() {
+        joints.length = 0;
+        sticks.length = 0;
+        const cx = width * 0.5;
+        const top = Math.max(50, height * 0.25);
+        const head = makeJoint("head", cx, top, 17, 1.2);
+        const neck = makeJoint("neck", cx, top + 23, 7, 0.8);
+        const shoulderL = makeJoint("shoulderL", cx - 17, top + 30, 7);
+        const shoulderR = makeJoint("shoulderR", cx + 17, top + 30, 7);
+        const elbowL = makeJoint("elbowL", cx - 35, top + 60, 6);
+        const elbowR = makeJoint("elbowR", cx + 35, top + 60, 6);
+        const handL = makeJoint("handL", cx - 43, top + 91, 6, 0.7);
+        const handR = makeJoint("handR", cx + 43, top + 91, 6, 0.7);
+        const chest = makeJoint("chest", cx, top + 52, 9, 1.4);
+        const waist = makeJoint("waist", cx, top + 84, 9, 1.2);
+        const hipL = makeJoint("hipL", cx - 11, top + 94, 7);
+        const hipR = makeJoint("hipR", cx + 11, top + 94, 7);
+        const kneeL = makeJoint("kneeL", cx - 15, top + 133, 7);
+        const kneeR = makeJoint("kneeR", cx + 15, top + 133, 7);
+        const footL = makeJoint("footL", cx - 18, top + 174, 7, 0.9);
+        const footR = makeJoint("footR", cx + 18, top + 174, 7, 0.9);
+
+        [
+          [head, neck], [neck, chest], [chest, waist],
+          [neck, shoulderL], [neck, shoulderR],
+          [shoulderL, elbowL], [elbowL, handL],
+          [shoulderR, elbowR], [elbowR, handR],
+          [waist, hipL], [waist, hipR],
+          [hipL, kneeL], [kneeL, footL],
+          [hipR, kneeR], [kneeR, footR],
+          [shoulderL, shoulderR], [hipL, hipR],
+          [shoulderL, waist], [shoulderR, waist]
+        ].forEach(([a, b], i) => link(a, b, i > 15 ? 0.55 : 0.86));
+      }
+
+      function resize() {
+        const rect = stage.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = rect.width;
+        height = rect.height;
+        scale = dpr;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        floor = height - floorOffset;
+        buildBody();
+      }
+
+      function burst(x, y, strength) {
+        impacts += 1;
+        impactLabel.textContent = String(impacts).padStart(2, "0");
+        const count = Math.min(20, 5 + Math.floor(strength * 0.05));
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.6 + Math.random() * Math.min(5, strength * 0.12);
+          particles.push({
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1,
+            life: 0.45 + Math.random() * 0.55, maxLife: 1,
+            size: 1.5 + Math.random() * 3.5,
+            color: Math.random() > 0.35 ? "#ed6873" : "#ff9b86"
+          });
+        }
+      }
+
+      function addBall(x = width * 0.5, y = 16, vx = (Math.random() - 0.5) * 2) {
+        balls.push({ x, y, oldX: x - vx, oldY: y - 1, r: 12, life: 9 });
+      }
+
+      function reset() {
+        balls.length = 0;
+        particles.length = 0;
+        impacts = 0;
+        impactLabel.textContent = "00";
+        buildBody();
+      }
+
+      function applyKick() {
+        const waist = joints.find(j => j.name === "waist");
+        for (const joint of joints) {
+          const dx = joint.x - waist.x;
+          joint.oldX = joint.x - (dx >= 0 ? 8 : -8);
+          joint.oldY = joint.y + 3;
+        }
+        addBall(width * 0.5, floor - 18, 3.5);
+        hideHint();
+      }
+
+      function hideHint() {
+        hint.classList.add("hidden");
+        clearTimeout(hintTimer);
+      }
+
+      function solve(dt) {
+        const gravity = 0.42 * dt;
+        for (const joint of joints) {
+          if (joint === grabbed) {
+            joint.x = pointer.x;
+            joint.y = pointer.y;
+            joint.oldX = joint.x;
+            joint.oldY = joint.y;
+            continue;
+          }
+          const vx = (joint.x - joint.oldX) * 0.992;
+          const vy = (joint.y - joint.oldY) * 0.992;
+          joint.oldX = joint.x;
+          joint.oldY = joint.y;
+          joint.x += vx;
+          joint.y += vy + gravity * joint.mass;
+          const groundY = floor - joint.radius;
+          if (joint.y > groundY) {
+            const impactSpeed = Math.abs(vy);
+            joint.y = groundY;
+            joint.oldY = joint.y + vy * 0.28;
+            if (impactSpeed > 4.5 && Math.random() > 0.55) burst(joint.x, floor - 2, impactSpeed);
+          }
+          if (joint.x < joint.radius) { joint.x = joint.radius; joint.oldX = joint.x + vx * 0.25; }
+          if (joint.x > width - joint.radius) { joint.x = width - joint.radius; joint.oldX = joint.x + vx * 0.25; }
+        }
+
+        for (let iteration = 0; iteration < 6; iteration++) {
+          for (const stick of sticks) {
+            const dx = stick.b.x - stick.a.x;
+            const dy = stick.b.y - stick.a.y;
+            const distance = Math.max(0.001, Math.hypot(dx, dy));
+            const correction = (distance - stick.length) / distance * stick.stiffness;
+            const wa = stick.a === grabbed ? 0 : 1 / stick.a.mass;
+            const wb = stick.b === grabbed ? 0 : 1 / stick.b.mass;
+            const sum = wa + wb || 1;
+            stick.a.x += dx * correction * wa / sum;
+            stick.a.y += dy * correction * wa / sum;
+            stick.b.x -= dx * correction * wb / sum;
+            stick.b.y -= dy * correction * wb / sum;
+          }
+        }
+
+        for (const ball of balls) {
+          const vx = (ball.x - ball.oldX) * 0.994;
+          const vy = (ball.y - ball.oldY) * 0.994;
+          ball.oldX = ball.x;
+          ball.oldY = ball.y;
+          ball.x += vx;
+          ball.y += vy + gravity * 1.2;
+          ball.life -= 1 / 60;
+          if (ball.y + ball.r > floor) {
+            ball.y = floor - ball.r;
+            ball.oldY = ball.y + vy * 0.76;
+          }
+          for (const joint of joints) {
+            const dx = joint.x - ball.x;
+            const dy = joint.y - ball.y;
+            const distance = Math.hypot(dx, dy) || 0.001;
+            const reach = joint.radius + ball.r;
+            if (distance < reach) {
+              const nx = dx / distance;
+              const ny = dy / distance;
+              const overlap = reach - distance;
+              joint.x += nx * overlap * 0.68;
+              joint.y += ny * overlap * 0.68;
+              ball.x -= nx * overlap * 0.32;
+              ball.y -= ny * overlap * 0.32;
+              const speed = Math.hypot(vx, vy);
+              if (speed > 2.8 && Math.random() > 0.72) burst(joint.x, joint.y, speed * 2);
+            }
+          }
+        }
+        for (let i = balls.length - 1; i >= 0; i--) {
+          if (balls[i].life <= 0) balls.splice(i, 1);
+        }
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.12;
+          p.vx *= 0.98;
+          p.life -= 1 / 60;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, width, height);
+        const glow = ctx.createRadialGradient(width * 0.5, height * 0.36, 10, width * 0.5, height * 0.36, width * 0.65);
+        glow.addColorStop(0, "#35464b33");
+        glow.addColorStop(1, "#10171b00");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.strokeStyle = "#d8f4eb0a";
+        ctx.lineWidth = 1;
+        for (let x = 20; x < width; x += 32) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, floor); ctx.stroke();
+        }
+        for (let y = 16; y < floor; y += 32) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+        }
+
+        const shadow = ctx.createRadialGradient(width * 0.5, floor + 1, 4, width * 0.5, floor + 1, width * 0.32);
+        shadow.addColorStop(0, "#05090c77");
+        shadow.addColorStop(1, "#05090c00");
+        ctx.fillStyle = shadow;
+        ctx.fillRect(0, floor - 8, width, 28);
+        ctx.fillStyle = "#617078";
+        ctx.fillRect(0, floor, width, 2);
+        ctx.fillStyle = "#ffffff08";
+        ctx.fillRect(0, floor + 2, width, height - floor);
+
+        for (const ball of balls) {
+          const gradient = ctx.createRadialGradient(ball.x - 4, ball.y - 5, 1, ball.x, ball.y, ball.r);
+          gradient.addColorStop(0, "#f5f0d7");
+          gradient.addColorStop(0.3, "#e8d8a4");
+          gradient.addColorStop(1, "#7b7160");
+          ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+          ctx.fillStyle = gradient; ctx.fill();
+          ctx.strokeStyle = "#fff4d244"; ctx.lineWidth = 1; ctx.stroke();
+        }
+
+        const point = name => joints.find(j => j.name === name);
+        const torso = [point("shoulderL"), point("shoulderR"), point("hipR"), point("hipL")];
+        ctx.beginPath();
+        torso.forEach((j, i) => i ? ctx.lineTo(j.x, j.y) : ctx.moveTo(j.x, j.y));
+        ctx.closePath();
+        const bodyFill = ctx.createLinearGradient(0, torso[0].y, 0, torso[2].y);
+        bodyFill.addColorStop(0, "#76d8be");
+        bodyFill.addColorStop(1, "#3d9b8b");
+        ctx.fillStyle = bodyFill; ctx.fill();
+        ctx.strokeStyle = "#bcfff044"; ctx.lineWidth = 1.5; ctx.stroke();
+
+        for (const stick of sticks) {
+          const { a, b } = stick;
+          if (["shoulderL:shoulderR", "hipL:hipR", "shoulderL:waist", "shoulderR:waist"].includes(`${a.name}:${b.name}`)) continue;
+          const isArm = /elbow|hand/.test(a.name + b.name);
+          const isLeg = /knee|foot/.test(a.name + b.name);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.lineCap = "round";
+          ctx.lineWidth = isArm || isLeg ? 10 : 9;
+          ctx.strokeStyle = "#18252b";
+          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.lineWidth = isArm || isLeg ? 5.5 : 6;
+          ctx.strokeStyle = isArm ? "#d2a789" : isLeg ? "#d2a789" : "#77d9bf";
+          ctx.stroke();
+        }
+        for (const joint of joints) {
+          if (joint.name === "chest" || joint.name === "waist" || joint.name === "neck") continue;
+          ctx.beginPath();
+          ctx.arc(joint.x, joint.y, joint.radius, 0, Math.PI * 2);
+          ctx.fillStyle = joint.name === "head" ? "#d8b69b" : /hand|foot/.test(joint.name) ? "#c9977d" : "#e0b99d";
+          ctx.fill();
+          ctx.strokeStyle = "#fff1df66"; ctx.lineWidth = 1.2; ctx.stroke();
+          if (joint.name === "head") {
+            ctx.beginPath(); ctx.arc(joint.x + 5, joint.y - 2, 1.3, 0, Math.PI * 2);
+            ctx.fillStyle = "#24343b"; ctx.fill();
+            ctx.beginPath(); ctx.arc(joint.x + 10, joint.y - 4, 5, -2.7, -0.5);
+            ctx.strokeStyle = "#ad896f"; ctx.lineWidth = 2; ctx.stroke();
+          }
+        }
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fillStyle = p.color; ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function frame(time) {
+        const dt = lastTime ? Math.min(1.5, (time - lastTime) / 16.67) : 1;
+        lastTime = time;
+        solve(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      function getPosition(event) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      }
+
+      canvas.addEventListener("pointerdown", event => {
+        event.preventDefault();
+        canvas.setPointerCapture(event.pointerId);
+        pointer = getPosition(event);
+        grabbed = joints.reduce((nearest, joint) => {
+          const d = Math.hypot(joint.x - pointer.x, joint.y - pointer.y);
+          return d < (nearest?.distance ?? 34) ? { joint, distance: d } : nearest;
+        }, null)?.joint ?? null;
+        if (!grabbed) addBall(pointer.x, Math.min(pointer.y, floor - 20), (pointer.x - width * 0.5) * 0.025);
+        hideHint();
+      });
+
+      canvas.addEventListener("pointermove", event => {
+        if (!grabbed) return;
+        pointer = getPosition(event);
+      });
+      const release = () => { grabbed = null; pointer = null; };
+      canvas.addEventListener("pointerup", release);
+      canvas.addEventListener("pointercancel", release);
+      document.querySelector("#reset").addEventListener("click", reset);
+      document.querySelector("#launch").addEventListener("click", () => { addBall(width * 0.5, 12, (Math.random() - 0.5) * 1.6); hideHint(); });
+      document.querySelector("#kick").addEventListener("click", applyKick);
+      window.addEventListener("resize", resize);
+      resize();
+      hintTimer = setTimeout(hideHint, 6500);
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
